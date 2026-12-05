@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "ascension",
+  "version": "${version}",
+  "name": "Ascension",
+  "description": "Rise from Mortal to Angel, Archangel, Demigod and God.",
+  "authors": ["You"],
+  "license": "All-Rights-Reserved",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["com.ascension.Ascension"]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.5",
+    "minecraft": "26.3",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}
