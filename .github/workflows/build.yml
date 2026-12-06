@@ -1,0 +1,83 @@
+name: Build Ascension
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      # Works whether you uploaded the unzipped files OR the .zip file itself.
+      - name: Unpack zip if the project is still inside one
+        run: |
+          if ! find . -name settings.gradle -not -path './.git/*' | grep -q .; then
+            z=$(find . -iname '*.zip' -not -path './.git/*' | head -n1)
+            if [ -n "$z" ]; then
+              echo "No settings.gradle found, unpacking: $z"
+              mkdir -p _unzipped
+              unzip -o "$z" -d _unzipped
+            fi
+          fi
+
+      - name: Locate Gradle project
+        id: loc
+        run: |
+          f=$(find . -name settings.gradle -not -path './.git/*' | head -n1)
+          if [ -z "$f" ]; then
+            echo "::error::No settings.gradle found anywhere in the repo. Files present:"
+            find . -not -path './.git/*' -type f | head -50
+            exit 1
+          fi
+          echo "Gradle project found in: $(dirname "$f")"
+          echo "dir=$(dirname "$f")" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 9.6.0
+
+      - name: Build
+        working-directory: ${{ steps.loc.outputs.dir }}
+        run: |
+          set -o pipefail
+          gradle build --stacktrace 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
+
+      # If the build fails, show the compile errors in one short block on the run's Summary page.
+      - name: Show errors in summary
+        if: failure()
+        run: |
+          {
+            echo "## Build errors (copy this block and send it)"
+            echo '```'
+            grep -E "error:|What went wrong|Could not|symbol:|location:" -A1 build.log | head -80
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload jar
+        uses: actions/upload-artifact@v4
+        with:
+          name: ascension-jar
+          path: |
+            ${{ steps.loc.outputs.dir }}/build/libs/*.jar
+            !${{ steps.loc.outputs.dir }}/build/libs/*-sources.jar
+          if-no-files-found: error
+
+      - name: Upload full build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
+          if-no-files-found: ignore
